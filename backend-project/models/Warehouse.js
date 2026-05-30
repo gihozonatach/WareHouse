@@ -1,24 +1,44 @@
-const mongoose = require('mongoose');
+const { getPool } = require('../config/db');
 
-const warehouseSchema = new mongoose.Schema({
-  warehouseCode: {
-    type: String,
-    required: true,
-    unique: true,
-    trim: true
-  },
-  warehouseName: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  warehouseLocation: {
-    type: String,
-    required: true,
-    trim: true
-  }
-}, {
-  timestamps: true
-});
+const create = async (warehouse) => {
+  const [result] = await getPool().query(
+    `INSERT INTO warehouses
+      (warehouse_code, warehouse_name, warehouse_location)
+     VALUES (?, ?, ?)`,
+    [warehouse.warehouseCode, warehouse.warehouseName, warehouse.warehouseLocation]
+  );
 
-module.exports = mongoose.model('Warehouse', warehouseSchema);
+  const [rows] = await getPool().query(
+    `SELECT
+      id AS _id,
+      warehouse_code AS warehouseCode,
+      warehouse_name AS warehouseName,
+      warehouse_location AS warehouseLocation,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+     FROM warehouses WHERE id = ?`,
+    [result.insertId]
+  );
+
+  return rows[0];
+};
+
+const findAll = async () => {
+  const [rows] = await getPool().query(
+    `SELECT
+      id AS _id,
+      warehouse_code AS warehouseCode,
+      warehouse_name AS warehouseName,
+      warehouse_location AS warehouseLocation,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+     FROM warehouses ORDER BY created_at DESC`
+  );
+  return rows;
+};
+
+const deleteAll = async () => {
+  await getPool().query('DELETE FROM warehouses');
+};
+
+module.exports = { create, findAll, deleteAll };

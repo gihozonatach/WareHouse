@@ -5,8 +5,7 @@ const auth = require('../middleware/auth');
 
 router.post('/', auth, async (req, res) => {
   try {
-    const warehouse = new Warehouse(req.body);
-    await warehouse.save();
+    const warehouse = await Warehouse.create(req.body);
     res.status(201).json(warehouse);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -15,7 +14,7 @@ router.post('/', auth, async (req, res) => {
 
 router.get('/', auth, async (req, res) => {
   try {
-    const warehouses = await Warehouse.find().sort({ createdAt: -1 });
+    const warehouses = await Warehouse.findAll();
     res.json(warehouses);
   } catch (error) {
     res.status(500).json({ message: error.message });

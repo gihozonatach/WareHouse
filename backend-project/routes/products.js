@@ -5,8 +5,7 @@ const auth = require('../middleware/auth');
 
 router.post('/', auth, async (req, res) => {
   try {
-    const product = new Product(req.body);
-    await product.save();
+    const product = await Product.create(req.body);
     res.status(201).json(product);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -15,7 +14,7 @@ router.post('/', auth, async (req, res) => {
 
 router.get('/', auth, async (req, res) => {
   try {
-    const products = await Product.find().sort({ createdAt: -1 });
+    const products = await Product.findAll();
     res.json(products);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -24,7 +23,7 @@ router.get('/', auth, async (req, res) => {
 
 router.get('/:code', auth, async (req, res) => {
   try {
-    const product = await Product.findOne({ productCode: req.params.code });
+    const product = await Product.findByCode(req.params.code);
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }

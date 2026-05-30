@@ -7,15 +7,13 @@ const auth = require('../middleware/auth');
 
 router.post('/', auth, async (req, res) => {
   try {
-    const transaction = new StockTransaction(req.body);
-    await transaction.save();
-    const product = await Product.findOne({ productCode: req.body.productCode });
+    const transaction = await StockTransaction.create(req.body);
+    const product = await Product.findByCode(req.body.productCode);
     if (product) {
       const qty = req.body.transactionType === 'IN'
         ? req.body.quantityMoved
         : -req.body.quantityMoved;
-      product.quantityInStock += qty;
-      await product.save();
+      await Product.updateQuantityByCode(req.body.productCode, qty);
     }
     res.status(201).json(transaction);
   } catch (error) {
@@ -25,7 +23,7 @@ router.post('/', auth, async (req, res) => {
 
 router.get('/', auth, async (req, res) => {
   try {
-    const transactions = await StockTransaction.find().sort({ createdAt: -1 });
+    const transactions = await StockTransaction.findAll();
     res.json(transactions);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -38,23 +36,22 @@ router.put('/:id', auth, async (req, res) => {
     if (!oldTransaction) {
       return res.status(404).json({ message: 'Transaction not found' });
     }
-    const product = await Product.findOne({ productCode: oldTransaction.productCode });
-    if (product) {
-      const oldQty = oldTransaction.transactionType === 'IN'
-        ? oldTransaction.quantityMoved
-        : -oldTransaction.quantityMoved;
-      product.quantityInStock -= oldQty;
-      const newQty = req.body.transactionType === 'IN'
-        ? req.body.quantityMoved
-        : -req.body.quantityMoved;
-      product.quantityInStock += newQty;
-      await product.save();
+
+    const oldQty = oldTransaction.transactionType === 'IN'
+      ? oldTransaction.quantityMoved
+      : -oldTransaction.quantityMoved;
+    const newQty = req.body.transactionType === 'IN'
+      ? req.body.quantityMoved
+      : -req.body.quantityMoved;
+
+    if (oldTransaction.productCode === req.body.productCode) {
+      await Product.updateQuantityByCode(req.body.productCode, newQty - oldQty);
+    } else {
+      await Product.updateQuantityByCode(oldTransaction.productCode, -oldQty);
+      await Product.updateQuantityByCode(req.body.productCode, newQty);
     }
-    const transaction = await StockTransaction.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
+
+    const transaction = await StockTransaction.updateById(req.params.id, req.body);
     res.json(transaction);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -67,15 +64,11 @@ router.delete('/:id', auth, async (req, res) => {
     if (!transaction) {
       return res.status(404).json({ message: 'Transaction not found' });
     }
-    const product = await Product.findOne({ productCode: transaction.productCode });
-    if (product) {
-      const qty = transaction.transactionType === 'IN'
-        ? transaction.quantityMoved
-        : -transaction.quantityMoved;
-      product.quantityInStock -= qty;
-      await product.save();
-    }
-    await StockTransaction.findByIdAndDelete(req.params.id);
+    const qty = transaction.transactionType === 'IN'
+      ? transaction.quantityMoved
+      : -transaction.quantityMoved;
+    await Product.updateQuantityByCode(transaction.productCode, -qty);
+    await StockTransaction.deleteById(req.params.id);
     res.json({ message: 'Transaction deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -97,15 +90,15 @@ router.get('/reports', auth, async (req, res) => {
     } else {
       startDate = new Date(0);
     }
-    const transactions = await StockTransaction.find({
-      transactionDate: { $gte: startDate }
-    }).sort({ transactionDate: -1 });
-    const products = await Product.find();
-    const warehouses = await Warehouse.find();
+
+    const transactions = await StockTransaction.findSince(startDate);
+    const products = await Product.findAll();
+    const warehouses = await Warehouse.findAll();
     const stockIn = transactions.filter(t => t.transactionType === 'IN')
       .reduce((sum, t) => sum + t.quantityMoved, 0);
     const stockOut = transactions.filter(t => t.transactionType === 'OUT')
       .reduce((sum, t) => sum + t.quantityMoved, 0);
+
     res.json({
       period,
       startDate,
